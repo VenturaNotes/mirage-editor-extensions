@@ -135,6 +135,7 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
           REPO_FULL_NAME: ${{ github.repository }}
         run: |
           cat << 'EOF' > validate_pr.js
@@ -267,6 +268,7 @@ jobs:
           async function loadCatalogAndRecentDelta(repoFullName, repoHeaders) {
             let catalogHandle = null;
             let builtCommitSha = "";
+            const blocklistSet = new Set();
 
             const [gzRes, metaRes] = await Promise.all([
               fetch(`https://github.com/${repoFullName}/releases/download/catalog-latest/catalog.sqlite.gz`),
@@ -278,6 +280,12 @@ jobs:
                 const meta = await metaRes.json();
                 if (meta && typeof meta.builtCommitSha === "string") {
                   builtCommitSha = meta.builtCommitSha.trim();
+                }
+                if (Array.isArray(meta?.blocklist)) {
+                  for (const bid of meta.blocklist) {
+                    const clean = String(bid || "").trim().toLowerCase();
+                    if (clean) blocklistSet.add(clean);
+                  }
                 }
               } catch (_) {}
             }
@@ -319,6 +327,28 @@ jobs:
                 const cmpData = await cmpRes.json();
                 const changedFiles = Array.isArray(cmpData.files) ? cmpData.files : [];
                 for (const f of changedFiles) {
+                  if (String(f.filename || "").trim() === "blocklist.txt") {
+                    blocklistSet.clear();
+                    if (f.status !== "removed") {
+                      let blText = "";
+                      if (f.raw_url) {
+                        const blRawRes = await fetch(f.raw_url);
+                        if (blRawRes.ok) blText = await blRawRes.text();
+                      }
+                      if (!blText) {
+                        const blApiRes = await fetch(
+                          `https://api.github.com/repos/${repoFullName}/contents/blocklist.txt?ref=main`,
+                          { headers: { ...repoHeaders, "Accept": "application/vnd.github.raw+json" } }
+                        );
+                        if (blApiRes.ok) blText = await blApiRes.text();
+                      }
+                      for (const line of blText.split("\n")) {
+                        const cleanBl = line.trim().toLowerCase();
+                        if (cleanBl) blocklistSet.add(cleanBl);
+                      }
+                    }
+                    continue;
+                  }
                   if (f.previous_filename && f.previous_filename.startsWith("authors/") && f.previous_filename.endsWith(".json")) {
                     const prevParts = f.previous_filename.split("/");
                     if (prevParts.length === 3) {
@@ -368,7 +398,7 @@ jobs:
               }
             }
 
-            return { catalogHandle, recentUpserts, recentRemovedKeys };
+            return { catalogHandle, recentUpserts, recentRemovedKeys, blocklistSet };
           }
 
           async function closeRejectedPr(repoFullName, prNumber, repoHeaders, reason) {
@@ -430,41 +460,22 @@ jobs:
                 );
               }
 
-              // 2. Fetch PR metadata + changed files & verify single-extension identity
-              const prMetaRes = await fetch(`https://api.github.com/repos/${repoFullName}/pulls/${prNumber}`, { headers: repoHeaders });
-              if (!prMetaRes.ok) {
-                throw new Error(`Failed to fetch PR metadata (HTTP ${prMetaRes.status}: ${prMetaRes.statusText}).`);
-              }
-              const prMeta = await prMetaRes.json();
-
+              // 2. Fetch changed files & verify single-extension identity (using event payload + Link header -> 1 API call)
               const filesRes = await fetch(`https://api.github.com/repos/${repoFullName}/pulls/${prNumber}/files?per_page=100`, { headers: repoHeaders });
               if (!filesRes.ok) {
                 throw new Error(`Failed to fetch PR files (HTTP ${filesRes.status}: ${filesRes.statusText}).`);
               }
               const filesData = await filesRes.json();
+              const payloadChangedFiles = Number(process.env.PR_CHANGED_FILES || filesData.length);
+              const hasMoreFiles = (filesRes.headers.get("link") || "").includes('rel="next"');
 
               console.log(`PR Author: @${prAuthor}`);
               if (!Array.isArray(filesData) || filesData.length === 0) {
                 throw new PermanentRejectionError("No files were modified in this PR.");
               }
-              if (Number(prMeta.changed_files || filesData.length) !== 1 || filesData.length !== 1) {
+              if (payloadChangedFiles !== 1 || filesData.length !== 1 || hasMoreFiles) {
                 throw new PermanentRejectionError("One Extension per PR: Pull requests must add or update exactly one authors/<author>/<id>.json file.");
               }
-
-              const blocklistSet = new Set();
-              try {
-                const blRes = await fetch(
-                  `https://api.github.com/repos/${repoFullName}/contents/blocklist.txt?ref=main`,
-                  { headers: { ...repoHeaders, "Accept": "application/vnd.github.raw+json" } }
-                );
-                if (blRes.ok) {
-                  const blText = await blRes.text();
-                  for (const line of blText.split("\n")) {
-                    const cleanBl = line.trim().toLowerCase();
-                    if (cleanBl) blocklistSet.add(cleanBl);
-                  }
-                }
-              } catch (_) {}
 
               for (const f of filesData) {
                 const file = (f.filename || "").trim();
@@ -489,9 +500,6 @@ jobs:
                 if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(fileIdSlug)) {
                   throw new PermanentRejectionError(`VALIDATION ERROR: Invalid extension ID "${fileIdSlug}". Use 1-64 alphanumeric, hyphen, or underscore characters.`);
                 }
-                if (blocklistSet.has(fileIdSlug.toLowerCase()) || blocklistSet.has(`${prAuthor}/${fileIdSlug.toLowerCase()}`)) {
-                  throw new PermanentRejectionError(`SECURITY VIOLATION: Extension "${prAuthor}/${fileIdSlug}" has been revoked on the registry blocklist.`);
-                }
               }
               console.log(`✔ Identity verified for @${prAuthor}`);
 
@@ -503,6 +511,14 @@ jobs:
               catalogHandle = loaded.catalogHandle;
               const recentUpserts = loaded.recentUpserts;
               const recentRemovedKeys = loaded.recentRemovedKeys;
+              const blocklistSet = loaded.blocklistSet;
+
+              for (const f of filesData) {
+                const fileIdSlug = path.basename(f.filename, ".json").toLowerCase();
+                if (blocklistSet.has(fileIdSlug) || blocklistSet.has(`${prAuthor}/${fileIdSlug}`)) {
+                  throw new PermanentRejectionError(`SECURITY VIOLATION: Extension "${prAuthor}/${fileIdSlug}" has been revoked on the registry blocklist.`);
+                }
+              }
 
               // 4. Verify entry, release assets, SHA-256, duplicate gate & AST security
               for (const f of filesData) {
@@ -752,7 +768,6 @@ jobs:
     if: |
       always() && (
         github.event_name == 'push' ||
-        github.event_name == 'schedule' ||
         github.event_name == 'workflow_dispatch' ||
         (github.event_name == 'pull_request_target' && needs.validate-and-merge.result == 'success')
       )
@@ -779,10 +794,8 @@ jobs:
           node-version: 24
 
       - name: Compile catalog.sqlite.gz, catalog-meta.json & catalog-delta.jsonl.gz
-        id: compile
         env:
           REPO_TOKEN: ${{ steps.app-token.outputs.token }}
-          CROSS_REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO_FULL_NAME: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -828,91 +841,6 @@ jobs:
               blocklist.push(...lines);
             }
             return blocklist;
-          }
-
-          function isValidRepoSlug(repoField) {
-            const s = String(repoField || "").trim();
-            return /^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(s) && !s.includes("..");
-          }
-
-          async function fetchRepoReleasesMap(repoNames, token) {
-            const uniqueRepos = Array.from(new Set(repoNames.map((r) => String(r || "").trim()).filter(isValidRepoSlug)));
-            const repoReleasesMap = new Map();
-            if (uniqueRepos.length === 0) return repoReleasesMap;
-
-            const headers = {
-              "User-Agent": "Mirage-Catalog-Builder",
-              "Accept": "application/vnd.github.v3+json"
-            };
-            if (token) {
-              headers["Authorization"] = `Bearer ${token}`;
-            }
-
-            let rateLimited = false;
-            let idx = 0;
-            const CONCURRENCY = 6;
-
-            async function worker() {
-              while (!rateLimited) {
-                const i = idx++;
-                if (i >= uniqueRepos.length) break;
-                const repoName = uniqueRepos[i];
-                try {
-                  const res = await fetch(
-                    `https://api.github.com/repos/${repoName}/releases?per_page=100`,
-                    { headers, signal: AbortSignal.timeout(8000) }
-                  );
-                  const remaining = Number(res.headers.get("x-ratelimit-remaining") || "999");
-                  if (res.status === 403 || res.status === 429 || remaining < 50) {
-                    console.warn(`[build-catalog] Stopping release download polling near rate limit (status=${res.status}, remaining=${remaining}).`);
-                    rateLimited = true;
-                  }
-                  if (!res.ok) continue;
-                  const releases = await res.json();
-                  if (Array.isArray(releases)) {
-                    repoReleasesMap.set(repoName.toLowerCase(), releases.filter((r) => !r.draft));
-                  }
-                } catch (_) {}
-              }
-            }
-
-            await Promise.all(Array.from({ length: Math.min(CONCURRENCY, uniqueRepos.length) }, () => worker()));
-            return repoReleasesMap;
-          }
-
-          function computeDownloadsForExtension(item, repoReleasesMap, repoExtensionCounts) {
-            const repoKey = String(item.repo || "").trim().toLowerCase();
-            const releases = repoReleasesMap.get(repoKey);
-            if (!releases) return null;
-
-            const extId = String(item.id || "").trim();
-            const releaseTag = String(item.releaseTag || item.release_tag || "").trim();
-            const isCollectionTag = extId && releaseTag.startsWith(`${extId}@`);
-            const singleExtInRepo = (repoExtensionCounts.get(repoKey) || 0) <= 1;
-
-            let total = 0;
-            for (const rel of releases) {
-              const tag = String(rel.tag_name || "");
-              const matches = isCollectionTag
-                ? (tag === releaseTag || tag.startsWith(`${extId}@`))
-                : (singleExtInRepo || tag === releaseTag);
-              if (!matches) continue;
-              const assets = Array.isArray(rel.assets) ? rel.assets : [];
-              const mainAsset = assets.find((a) => a.name === "main.js" || (a.name && a.name.endsWith(".main.js")));
-              if (mainAsset && Number.isFinite(Number(mainAsset.download_count))) {
-                total += Math.max(0, Math.floor(Number(mainAsset.download_count)));
-              }
-            }
-            return total;
-          }
-
-          function writeSkipOutput(skip) {
-            const outFile = process.env.GITHUB_OUTPUT;
-            if (outFile) {
-              try {
-                fs.appendFileSync(outFile, `skip_upload=${skip ? "true" : "false"}\n`, "utf-8");
-              } catch (_) {}
-            }
           }
 
           function getCurrentCommitSha() {
@@ -1035,7 +963,7 @@ jobs:
                     : JSON.stringify(item.fileHashes || {});
                 const rawUpdated = Number(item.updatedAt || item.updated_at || nowTs);
                 const updatedAt = Number.isFinite(rawUpdated) && rawUpdated > 0 ? Math.min(rawUpdated, nowTs) : nowTs;
-                const downloads = Math.max(0, Math.floor(Number(item._computedDownloads ?? item.downloads ?? 0)));
+                const downloads = 0;
 
                 const curFp = rowFingerprint({
                   name, version, description: desc, repo: repoField,
@@ -1166,7 +1094,6 @@ jobs:
 
                   const changedEntries = [];
                   const deletedKeys = [];
-                  const changedKeySet = new Set();
 
                   for (const f of changedFiles) {
                     if (f.previous_filename && f.previous_filename.startsWith("authors/") && f.previous_filename.endsWith(".json")) {
@@ -1184,9 +1111,7 @@ jobs:
                       deletedKeys.push({ author: parts[1], id: path.basename(parts[2], ".json") });
                     } else if (fs.existsSync(fn)) {
                       try {
-                        const parsed = JSON.parse(fs.readFileSync(fn, "utf-8"));
-                        changedEntries.push(parsed);
-                        changedKeySet.add(`${String(parsed.author || "").toLowerCase()}/${parsed.id}`);
+                        changedEntries.push(JSON.parse(fs.readFileSync(fn, "utf-8")));
                       } catch (_) {}
                     }
                   }
@@ -1195,55 +1120,6 @@ jobs:
                     CREATE INDEX IF NOT EXISTS idx_extensions_hash ON extensions(hash);
                     CREATE INDEX IF NOT EXISTS idx_extensions_norm_hash ON extensions(normalized_hash);
                   `);
-
-                  const allExistingRows = incDb.prepare("SELECT * FROM extensions").all();
-                  const repoCounts = new Map();
-                  const existingDownloadsMap = new Map();
-                  for (const r of allExistingRows) {
-                    const rk = String(r.repo || "").trim().toLowerCase();
-                    if (rk) repoCounts.set(rk, (repoCounts.get(rk) || 0) + 1);
-                    existingDownloadsMap.set(`${String(r.author || "").toLowerCase()}/${r.id}`, Number(r.downloads || 0));
-                  }
-                  for (const ce of changedEntries) {
-                    const rk = String(ce.repo || "").trim().toLowerCase();
-                    const ek = `${String(ce.author || "").toLowerCase()}/${ce.id}`;
-                    if (rk && !existingDownloadsMap.has(ek)) {
-                      repoCounts.set(rk, (repoCounts.get(rk) || 0) + 1);
-                    }
-                  }
-
-                  const isScheduledRefresh = process.env.EVENT_NAME === "schedule";
-                  const reposToPoll = isScheduledRefresh
-                    ? allExistingRows.map((r) => r.repo).concat(changedEntries.map((c) => c.repo))
-                    : changedEntries.map((c) => c.repo);
-
-                  const releaseToken = process.env.CROSS_REPO_TOKEN || process.env.REPO_TOKEN || "";
-                  const repoReleasesMap = await fetchRepoReleasesMap(reposToPoll, releaseToken);
-
-                  for (const ce of changedEntries) {
-                    const ek = `${String(ce.author || "").toLowerCase()}/${ce.id}`;
-                    const computed = computeDownloadsForExtension(ce, repoReleasesMap, repoCounts);
-                    ce._computedDownloads = computed !== null ? computed : (existingDownloadsMap.get(ek) || 0);
-                  }
-
-                  if (isScheduledRefresh) {
-                    for (const row of allExistingRows) {
-                      const ek = `${String(row.author || "").toLowerCase()}/${row.id}`;
-                      if (changedKeySet.has(ek)) continue;
-                      const computed = computeDownloadsForExtension(row, repoReleasesMap, repoCounts);
-                      if (computed !== null && computed !== Number(row.downloads || 0)) {
-                        changedEntries.push({
-                          ...row,
-                          searchKeywords: row.search_keywords ? String(row.search_keywords).split(",").map((s) => s.trim()).filter(Boolean) : [],
-                          _computedDownloads: computed,
-                        });
-                      }
-                    }
-                  }
-
-                  const prevMetaBlockJson = prevMetaBuf ? (() => { try { return JSON.stringify(JSON.parse(prevMetaBuf.toString("utf-8")).blocklist || []); } catch (_) { return "[]"; } })() : "[]";
-                  const blocklistChanged = prevMetaBlockJson !== JSON.stringify(blocklist);
-
                   const { nextSeq, totalCount } = applyIncrementalChanges(
                     incDb,
                     changedEntries,
@@ -1253,14 +1129,6 @@ jobs:
                     prevLatestSeq
                   );
                   incDb.close();
-
-                  if (isScheduledRefresh && nextSeq === prevLatestSeq && !blocklistChanged && prevBuiltCommitSha === currentCommitSha) {
-                    console.log("ℹ No download or catalog changes on scheduled run; skipping artifact upload.");
-                    writeSkipOutput(true);
-                    return;
-                  }
-
-                  writeSkipOutput(false);
                   finalizeArtifacts(incDb, dbPath, deltaMap, prevDeltaStartSeq, nextSeq, totalCount, blocklist, currentCommitSha);
                   return;
               } catch (incErr) {
@@ -1359,29 +1227,6 @@ jobs:
               INSERT OR IGNORE INTO blocklist (id, reason, created_at) VALUES (?, 'Revoked', ?)
             `);
 
-            const fullRepoCounts = new Map();
-            for (const item of registry) {
-              const rk = String(item.repo || "").trim().toLowerCase();
-              if (rk) fullRepoCounts.set(rk, (fullRepoCounts.get(rk) || 0) + 1);
-            }
-            const releaseToken = process.env.CROSS_REPO_TOKEN || process.env.REPO_TOKEN || "";
-            const fullRepoReleasesMap = await fetchRepoReleasesMap(
-              registry.map((item) => item.repo),
-              releaseToken
-            );
-            const prevDownloadsFallback = new Map();
-            if (prevSqliteBuf) {
-              fs.writeFileSync("prev_dl_fallback.sqlite", prevSqliteBuf);
-              try {
-                const dlDb = new DatabaseSync("prev_dl_fallback.sqlite", { readOnly: true });
-                for (const r of dlDb.prepare("SELECT author, id, downloads FROM extensions").all()) {
-                  prevDownloadsFallback.set(`${String(r.author || "").toLowerCase()}/${r.id}`, Number(r.downloads || 0));
-                }
-                dlDb.close();
-              } catch (_) {}
-              try { fs.unlinkSync("prev_dl_fallback.sqlite"); } catch (_) {}
-            }
-
             let nextSeq = prevLatestSeq;
             const nowTs = Date.now();
 
@@ -1403,8 +1248,7 @@ jobs:
                 const fileHashesJson = JSON.stringify(item.fileHashes || {});
                 const rawUpdated = Number(item.updatedAt || nowTs);
                 const updatedAt = Number.isFinite(rawUpdated) && rawUpdated > 0 ? Math.min(rawUpdated, nowTs) : nowTs;
-                const computedDl = computeDownloadsForExtension(item, fullRepoReleasesMap, fullRepoCounts);
-                const downloads = computedDl !== null ? computedDl : (prevDownloadsFallback.get(`${author.toLowerCase()}/${id}`) || 0);
+                const downloads = 0;
 
                 const res = insertExt.run(
                   id, name, author, version, desc, repoField, releaseTag,
@@ -1457,7 +1301,6 @@ jobs:
               db.close();
             }
 
-            writeSkipOutput(false);
             finalizeArtifacts(db, dbPath, deltaMap, prevDeltaStartSeq, nextSeq, registry.length, blocklist, currentCommitSha);
           }
 
@@ -1470,7 +1313,6 @@ jobs:
           rm compile_catalog.js
 
       - name: Publish Catalog Artifacts to catalog-latest Release
-        if: steps.compile.outputs.skip_upload != 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
