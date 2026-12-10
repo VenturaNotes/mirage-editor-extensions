@@ -1,0 +1,30 @@
+{
+  "id": "total-word-count",
+  "name": "Total Word Count",
+  "author": "VenturaNotes",
+  "version": "1.0.0",
+  "appVersion": "0.1.0-alpha.70",
+  "description": "Calculate the total word count across all Markdown and text files in your vault with a real-time progress banner.",
+  "repo": "VenturaNotes/mirage-personal-extensions",
+  "releaseTag": "total-word-count@v1.0.0",
+  "searchKeywords": [
+    "word count",
+    "statistics",
+    "vault scanner",
+    "counter",
+    "notes"
+  ],
+  "files": [
+    "manifest.json",
+    "main.js",
+    "styles.css"
+  ],
+  "hash": "55acb9c6a33da030cb4c044f6e9da80cc4a85ece76693edee52b6c6edf6a8774",
+  "normalizedHash": "211482321090ddf274e6e94984b83041c04740fb41e477b7088680c76175c8f5",
+  "fileHashes": {
+    "manifest.json": "3e37180444593bb89b2ada0a689d0ddab2072a9ddfe926f4206734ce9fb462f1",
+    "main.js": "55acb9c6a33da030cb4c044f6e9da80cc4a85ece76693edee52b6c6edf6a8774",
+    "styles.css": "e7d42d162b3d74a86d6f86ce2b639fb0355b61b046b4ca3a150c13520b1710fe"
+  },
+  "updatedAt": 1796914300902
+}
