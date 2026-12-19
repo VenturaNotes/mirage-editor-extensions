@@ -3,11 +3,11 @@
   "name": "Total Word Count",
   "author": "happyman2o",
   "authorId": 358139658,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "appVersion": "0.1.0-alpha.80",
   "description": "Calculate total word count across Markdown and text files in your workspace with a real-time progress banner.",
   "repo": "happyman2o/mirage-personal-extensions",
-  "releaseTag": "total-word-count@v1.1.0",
+  "releaseTag": "total-word-count@v1.1.1",
   "searchKeywords": [
     "word count",
     "statistics",
@@ -23,9 +23,9 @@
   "hash": "9470d4ac424cef4a3aae77fe6ef55b77772348d5de25fdc8ab5900395e5ab3dc",
   "normalizedHash": "fed27a8d84d937eac66bb0077f77ef5f18ae5a5069ed8177e8996bf7582f2421",
   "fileHashes": {
-    "manifest.json": "550f06755de8d8690848d7cc7a996ddc8490abbcfa4cd9096d00d94260040da3",
+    "manifest.json": "4a63c00b922f720d608f012e6434cbf8b56fd687e6fc780160f5f4e54bd18d53",
     "main.js": "9470d4ac424cef4a3aae77fe6ef55b77772348d5de25fdc8ab5900395e5ab3dc",
     "styles.css": "e7d42d162b3d74a86d6f86ce2b639fb0355b61b046b4ca3a150c13520b1710fe"
   },
-  "updatedAt": 1797665655118
+  "updatedAt": 1797665742464
 }
