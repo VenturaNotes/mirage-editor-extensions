@@ -13,7 +13,7 @@ Unlike traditional package registries that store heavy binaries in Git history o
 * **Decentralized Storage**: Compiled JavaScript (`main.js`), assets, and stylesheets (`styles.css`) are hosted directly on the author's own GitHub Releases. This repository stores only lightweight verified metadata pointers.
 * **Autonomous CI Gatekeeper**: Pull requests are automatically evaluated in parallel by static security analyzers, cryptographic integrity verifiers, and anti-cloning checks, then merged into `main` without manual intervention.
 * **Anti-Cloning & Originality Protection**: The gatekeeper verifies both raw SHA-256 and whitespace/comment-normalized hashes against the catalog to prevent re-uploading uncredited or cosmetic copies of other authors' work.
-* **Immutable Capability Badges**: Security tags (`Vault-Only`, `Network`, `Terminal`, `Audio`, `Status Bar`) are derived directly from static code inspection and cannot be falsified by authors.
+* **Immutable Capability Badges**: Security tags (`Workspace-Only`, `Network`, `Terminal`, `Audio`, `Status Bar`) are derived directly from static code inspection and cannot be falsified by authors.
 * **Sub-Millisecond Search at Scale**: On merge, GitHub Actions compiles extensions into `catalog.sqlite.gz` with an FTS5 virtual table and B-tree indexes, alongside an incremental delta stream (`catalog-delta.jsonl.gz`), allowing desktop clients to sync updates in milliseconds with zero UI lag.
 * **Pre-Install Client Audits**: Users can run on-demand client-side security audits using their own Google Gemini API key before installing community extensions.
 
@@ -75,7 +75,7 @@ To protect users against unauthorized data exfiltration, capability badges are d
 
 | Badge | Meaning | Enforcement Rule |
 | :--- | :--- | :--- |
-| `Vault-Only` | **100% Offline & Private** | Provably contains **zero** network requests (`fetch`, `WebSocket`, `XMLHttpRequest`) and zero shell/terminal calls. |
+| `Workspace-Only` | **100% Offline & Private** | Provably contains **zero** network requests (`fetch`, `WebSocket`, `XMLHttpRequest`) and zero shell/terminal calls. |
 | `Network` | **External API Access** | Code makes external network calls (e.g. calls to Spotify, YouTube, or AI endpoints). Disclosed prominently to users. |
 | `Terminal` | **Local Process Execution** | Extension interacts with system shells (`child_process`, `node-pty`). |
 | `Audio` | **Media Playback** | Utilizes HTML5 Audio or Web Audio API. |
