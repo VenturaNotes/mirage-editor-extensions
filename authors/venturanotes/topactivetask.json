@@ -1,0 +1,31 @@
+{
+  "id": "topactivetask",
+  "name": "TopActiveTask",
+  "author": "venturanotes",
+  "authorId": 22686373,
+  "version": "1.1.0",
+  "appVersion": "0.1.0-alpha.94",
+  "description": "Treats the top non-empty line (excluding frontmatter) of a configured markdown file as your active task in the status bar.",
+  "repo": "venturanotes/mirage-personal-extensions",
+  "releaseTag": "topactivetask@v1.1.0",
+  "searchKeywords": [
+    "task",
+    "todo",
+    "status bar",
+    "productivity",
+    "markdown"
+  ],
+  "files": [
+    "manifest.json",
+    "main.js",
+    "styles.css"
+  ],
+  "hash": "f725b5cfb8358a63204270db576feaa51152d26cd04fadb50cc40f0f84f13f8b",
+  "normalizedHash": "b91fd29e19f42fb93ff81c57c6ed85b19d9faf6fa24eb9200c7d459e132f8b6f",
+  "fileHashes": {
+    "manifest.json": "e50fff4de62d82e393f706a0e1b4355b1c795dae07e636e195f61f5bf56d8273",
+    "main.js": "f725b5cfb8358a63204270db576feaa51152d26cd04fadb50cc40f0f84f13f8b",
+    "styles.css": "6cf409430bca5f439e5402543cf2dba91532d72b826ab52f7c77c92ebdfd742f"
+  },
+  "updatedAt": 1798239145352
+}
