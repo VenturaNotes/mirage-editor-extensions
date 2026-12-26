@@ -3,11 +3,11 @@
   "name": "TopActiveTask",
   "author": "venturanotes",
   "authorId": 22686373,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "appVersion": "0.1.0-alpha.94",
-  "description": "Treats the top non-empty line (excluding frontmatter) of a configured markdown file as your active task in the status bar.",
+  "description": "Treats the top non-empty line of a configured markdown file as your active task in the status bar with quick navigation.",
   "repo": "venturanotes/mirage-personal-extensions",
-  "releaseTag": "topactivetask@v1.1.0",
+  "releaseTag": "topactivetask@v1.2.0",
   "searchKeywords": [
     "task",
     "todo",
@@ -20,12 +20,12 @@
     "main.js",
     "styles.css"
   ],
-  "hash": "f725b5cfb8358a63204270db576feaa51152d26cd04fadb50cc40f0f84f13f8b",
-  "normalizedHash": "b91fd29e19f42fb93ff81c57c6ed85b19d9faf6fa24eb9200c7d459e132f8b6f",
+  "hash": "d4f66e697f8c0e0e4893e491ca1ad1eacdb13c54fa1cb445d851736c98dceb9c",
+  "normalizedHash": "c7456b2ea71be28f12e1645a2ed1ac04e248cd789652a31000c69d5975848c73",
   "fileHashes": {
-    "manifest.json": "e50fff4de62d82e393f706a0e1b4355b1c795dae07e636e195f61f5bf56d8273",
-    "main.js": "f725b5cfb8358a63204270db576feaa51152d26cd04fadb50cc40f0f84f13f8b",
+    "manifest.json": "1e309998224ce0132052976104d395277237912707ae50cf7c67e685e8125f66",
+    "main.js": "d4f66e697f8c0e0e4893e491ca1ad1eacdb13c54fa1cb445d851736c98dceb9c",
     "styles.css": "6cf409430bca5f439e5402543cf2dba91532d72b826ab52f7c77c92ebdfd742f"
   },
-  "updatedAt": 1798239145352
+  "updatedAt": 1798311779464
 }
