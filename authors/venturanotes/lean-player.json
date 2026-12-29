@@ -1,0 +1,31 @@
+{
+  "id": "lean-player",
+  "name": "Lean Player",
+  "author": "venturanotes",
+  "authorId": 22686373,
+  "version": "1.0.0",
+  "appVersion": "0.1.0-alpha.96",
+  "description": "Lightweight, zero-build local music player with queue management, global search, and status bar controls.",
+  "repo": "venturanotes/mirage-personal-extensions",
+  "releaseTag": "lean-player@v1.0.0",
+  "searchKeywords": [
+    "music",
+    "player",
+    "audio",
+    "mp3",
+    "queue"
+  ],
+  "files": [
+    "manifest.json",
+    "main.js",
+    "styles.css"
+  ],
+  "hash": "8183b432be39e5af2a4e21ec0055807ca30aed87532fbe2c25105483e49f8751",
+  "normalizedHash": "16e7c3e1eed6bed20ea0a43c9aead1f6fd93b253b8482193d02af35021aa2f09",
+  "fileHashes": {
+    "manifest.json": "3be774216d6893316764b0a8561a677319567617de5441076161a45aa25ae0a9",
+    "main.js": "8183b432be39e5af2a4e21ec0055807ca30aed87532fbe2c25105483e49f8751",
+    "styles.css": "f9cbd93be69e3b90f55a2292c93102d5c49b821b6d663ead142d69153289ea5d"
+  },
+  "updatedAt": 1798507677570
+}
